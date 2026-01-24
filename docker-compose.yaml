@@ -1,0 +1,55 @@
+services:
+  redis:
+    image: redis:7.2.10
+    ports:
+      - "6379:6379"
+    restart: always
+
+  mongodb:
+    image: mongo:7
+    container_name: mongodb-crud
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: root
+      MONGO_INITDB_DATABASE: test-db
+    volumes:
+      - mongo-data:/data/db
+    restart: unless-stopped
+
+  celery:
+    container_name: celery-crud
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      - .:/app
+    depends_on:
+      - redis
+      - mongodb
+    environment:
+      REDIS_URL: redis://redis:6379/1
+      MONGO_URI: 'mongodb://admin:root@mongodb:27017/test-db?authSource=admin'
+    command: celery -A app.celery_tasks worker --loglevel=INFO
+
+  fastapi:
+    container_name: crud-mongo
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app
+    environment:
+      MONGO_URI: mongodb://admin:root@mongodb:27017/test-db?authSource=admin
+      REDIS_URL: redis://redis:6379/1
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    depends_on:
+      - redis
+      - celery
+      - mongodb
+
+volumes:
+  mongo-data:
