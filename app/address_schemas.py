@@ -20,6 +20,8 @@ class AddressSchemaIn(BaseModel):
 
 
 class AddressOut(BaseModel):
+    id: str
+    user_id: str
     country: str
     city: str
     street: str

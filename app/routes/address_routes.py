@@ -3,7 +3,6 @@ from app.services.address_services import AddressService
 from app.repositories.address_repositories import AddressRepository
 from fastapi import APIRouter, Body, HTTPException, Path, Query, status
 from app import address_schemas
-from app.db.db_connection import db
 
 router = APIRouter(prefix="/v1")
 
@@ -11,12 +10,44 @@ router = APIRouter(prefix="/v1")
 @router.post(
     "/save-address",
     status_code=status.HTTP_201_CREATED,
-    # response_model=user_schemas.UserCreatedSchemaOut,
+    response_model=address_schemas.AddressCreatedSchemaOut,
 )
 async def create_user_address(
     address_data: address_schemas.AddressSchemaIn,
-    # ) -> user_schemas.UserCreatedSchemaOut:
-):
+) -> address_schemas.AddressCreatedSchemaOut:
+    """
+    Create a new address for a user.
+
+    This endpoint allows adding a new address linked to a specific user.
+    The `user_id` field must correspond to an existing user in the system.
+    All fields are validated according to the AddressSchemaIn model.
+
+    ### Request Body
+    - **user_id**: str - MongoDB ObjectId of the user to whom the address belongs
+    - **country**: str - Country name (max length 200)
+    - **city**: str - City name (max length 200)
+    - **street**: str - Street name (max length 200)
+    - **number**: str | int - House or building number
+    - **postal_code**: str - Postal code (max length 200)
+
+    ### Returns
+    - **AddressCreatedSchemaOut**: A confirmation object containing:
+        - **success**: str - Message confirming creation
+        - **address_id**: str - The MongoDB ObjectId of the newly created address
+
+    ### Responses
+    - **201 Created**: Address successfully created.
+    - **400 Bad Request**: Validation failed or required fields missing.
+    - **500 Internal Server Error**: Unexpected error during address creation.
+
+    ### Example Response
+    ```json
+    {
+        "success": "Your address has been created",
+        "address_id": "65a8f2c9e4b01a12d9e8a123"
+    }
+    ```
+    """
     try:
         repo = AddressRepository(address_data=address_data)
         service = AddressService(repo)
@@ -30,78 +61,107 @@ async def create_user_address(
         )
 
 
-# @router.get(
-#     "/get-users",
-#     response_model=list[user_schemas.UserSchemaOut],
-#     status_code=status.HTTP_200_OK,
-# )
-# async def get_users() -> list[user_schemas.UserSchemaOut]:
-#     """
-#     Retrieve all users from the database.
+@router.get(
+    "/get-all-addresses",
+    response_model=list[address_schemas.AddressOut],
+    status_code=status.HTTP_200_OK,
+)
+async def get_all_addresses() -> list[address_schemas.AddressOut]:
+    """
+    Retrieve all addresses stored in the system.
 
-#     Returns:
-#         List[UserSchemaOut]: A list of users, each containing:
-#             - id: str - The user ID as a string
-#             - username: str - The username of the user
-#             - email: str - The email address of the user
-#             - age: int - The age of the user
+    This endpoint returns a complete list of all address records
+    available in the database, regardless of the associated user.
+    Each address contains full location details including country,
+    city, street, number, and postal code.
 
-#     Raises:
-#         HTTPException:
-#             - 500 Internal Server Error if fetching users fails
-#     """
-#     try:
-#         repo = UserRepository()
-#         service = UserService(repo)
-#         return await service.get_all_users()
+    ### Returns
+    - **List[AddressOut]**: A list of all addresses in the system.
 
-#     except HTTPException:
-#         raise
-#     except Exception as e:
-#         raise HTTPException(
-#             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"{str(e)}"
-#         )
+    ### Responses
+    - **200 OK**: Addresses retrieved successfully.
+    - **500 Internal Server Error**: Unexpected server-side error.
+
+    ### Example Response
+    ```json
+    [
+      {
+        "id": "65a8f2c9e4b01a12d9e8a123",
+        "user_id": "65a8f2c9e4b01a12d9e8a999",
+        "country": "Germany",
+        "city": "Berlin",
+        "street": "Alexanderplatz",
+        "number": "10A",
+        "postal_code": "10178"
+      }
+    ]
+    ```
+    """
+    try:
+        repo = AddressRepository()
+        service = AddressService(repo)
+        return await service.get_all_addresses()
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"{str(e)}"
+        )
 
 
-# @router.get(
-#     "/get-user/{user_id}",
-#     response_model=user_schemas.UserSchemaOut,
-#     status_code=status.HTTP_200_OK,
-# )
-# async def get_single_user(
-#     user_id: Annotated[str, Path()],
-# ) -> user_schemas.UserSchemaOut:
-#     """
-#     Retrieve a single user by ID.
+@router.get(
+    "/get-user-addresses",
+    response_model=list[address_schemas.AddressOut],
+    status_code=status.HTTP_200_OK,
+)
+async def get_single_user(
+    user_id: Annotated[str, Query(description='the user_id when account was created')],
+) -> list[address_schemas.AddressOut]:
+    """
+    Retrieve all addresses associated with a specific user.
 
-#     This endpoint fetches a user from the database using the provided
-#     MongoDB ObjectId and returns the user details in a structured format.
+    This endpoint fetches every address linked to the given `user_id`.
+    The user ID must correspond to an existing user in the system.
+    Each returned address includes full location details such as country,
+    city, street, number, and postal code.
 
-#     Args:
-#         user_id (str): The MongoDB ObjectId of the user to retrieve.
+    ### Parameters
+    - **user_id** (`str`): Unique identifier of the user whose addresses are requested.
 
-#     Returns:
-#         UserSchemaOut: A user object containing:
-#             - id (str): The MongoDB ObjectId as a string
-#             - username (str): The user's username
-#             - email (str): The user's email address
-#             - age (int): The user's age
+    ### Returns
+    - **List[AddressOut]**: A list of address objects associated with the user.
 
-#     Raises:
-#         HTTPException:
-#             - 404: If no user exists with the given ID.
-#             - 500: If an unexpected server error occurs.
-#     """
-#     try:
-#         repo = UserRepository(user_id=user_id)
-#         service = UserService(repo)
-#         return await service.get_single_user()
-#     except HTTPException:
-#         raise
-#     except Exception as e:
-#         raise HTTPException(
-#             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"{str(e)}"
-#         )
+    ### Responses
+    - **200 OK**: Addresses retrieved successfully.
+    - **404 Not Found**: No addresses found for the given user ID.
+    - **500 Internal Server Error**: Unexpected server-side error.
+
+    ### Example
+    ```json
+    [
+      {
+        "id": "65a8f2c9e4b01a12d9e8a123",
+        "user_id": "65a8f2c9e4b01a12d9e8a999",
+        "country": "Germany",
+        "city": "Berlin",
+        "street": "Alexanderplatz",
+        "number": "10A",
+        "postal_code": "10178"
+      }
+    ]
+    ```
+    """
+    try:
+        repo = AddressRepository(user_id=user_id)
+        service = AddressService(repo)
+        return await service.get_all_user_addresses()
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"{str(e)}"
+        )
 
 
 # @router.patch(

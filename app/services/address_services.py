@@ -8,11 +8,11 @@ class AddressService:
     async def create_address_service(self):
         return await self.repository.create_address_interface()
 
-    # async def get_all_users(self):
-    #     return await self.repository.get_users_interface()
+    async def get_all_addresses(self):
+        return await self.repository.get_addresses_interface()
 
-    # async def get_single_user(self):
-    #     return await self.repository.get_user_interface()
+    async def get_all_user_addresses(self):
+        return await self.repository.get_user_addresses()
 
     # async def update_age(self):
     #     return await self.repository.update_user_age()

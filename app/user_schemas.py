@@ -65,6 +65,7 @@ class UserSchemaOut(BaseModel):
     username: str = Field(..., description="The username of the user")
     email: str = Field(..., description="The email of the user")
     age: int = Field(..., description="The age of the user")
+    scopes: list[str] = Field()
 
 
 class UpdateAgeSchemaOut(BaseModel):
@@ -72,4 +73,8 @@ class UpdateAgeSchemaOut(BaseModel):
 
 
 class RemoveUserSchemaOut(BaseModel):
+    success: str
+
+
+class TransactionOut(BaseModel):
     success: str

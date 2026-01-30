@@ -1,9 +1,10 @@
 from app.interfaces.user_interfaces import UserInterface
 from dataclasses import dataclass
-from app.db.db_connection import db
+from app.db.db_connection import db, client
 from fastapi import HTTPException, status
 from app import user_schemas
 from bson import ObjectId
+import pymongo
 
 
 @dataclass
@@ -66,7 +67,7 @@ class UserRepository(UserInterface):
         """
 
         try:
-            cursor = db.users.find({})
+            cursor = db.users.find({}).sort([("age", pymongo.DESCENDING)])
             users = []
             async for user in cursor:
                 user["_id"] = str(user["_id"])
@@ -76,6 +77,7 @@ class UserRepository(UserInterface):
                         username=user["username"],
                         email=user["email"],
                         age=user["age"],
+                        scopes=user["scopes"],
                     )
                 )
             return users
@@ -84,51 +86,6 @@ class UserRepository(UserInterface):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Failed to create user: {str(e)}",
-            )
-
-    async def get_user_with_addresses(self):
-        try:
-            pipeline = [
-                {
-                    "$match": {
-                        # collection to join
-                        "_id": ObjectId(self.user_id)
-                    }
-                },
-                {
-                    "$lookup": {                    # only fields we need
-                        "from": 'addresses',
-                        'localField': '_id',
-                        'foreignField': 'user_id',
-                        'as': 'addresses'
-                    }
-                }
-            ]
-
-            # fetch results as a list
-            users_list = await db.users.aggregate(pipeline).to_list(length=1)
-
-            if not users_list:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail=f"User with id {self.user_id} not found."
-                )
-
-            # take the first (and only) item
-            user_with_addresses = users_list[0]
-
-            # Convert ObjectIds to strings
-            user_with_addresses["_id"] = str(user_with_addresses["_id"])
-            for addr in user_with_addresses.get("addresses", []):
-                addr["_id"] = str(addr["_id"])
-                addr["user_id"] = str(addr["user_id"])
-
-            return user_with_addresses
-
-        except Exception as e:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Failed to fetch users with addresses: {str(e)}"
             )
 
     async def get_user_interface(self) -> user_schemas.UserSchemaOut:
@@ -156,11 +113,15 @@ class UserRepository(UserInterface):
         if not user:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"User not found with the id {self.user_id}"
+                detail=f"User not found with the id {self.user_id}",
             )
         user["_id"] = str(user["_id"])
-        return user_schemas.UserSchemaOut(id=user['_id'], username=user['username'], email=user['email'],
-                                          age=user['age'])
+        return user_schemas.UserSchemaOut(
+            id=user["_id"],
+            username=user["username"],
+            email=user["email"],
+            age=user["age"],
+        )
 
     async def update_user_age(self) -> user_schemas.UpdateAgeSchemaOut:
         """
@@ -178,13 +139,16 @@ class UserRepository(UserInterface):
                 - 400: If no user exists with the given ID.
                 - 400: If the update operation fails.
         """
-        result = await db.users.update_one(filter={'_id': ObjectId(self.user_id)}, update={
-            '$set': {'age': self.new_value_for_age}})
+        result = await db.users.update_one(
+            filter={"_id": ObjectId(self.user_id)},
+            update={"$set": {"age": self.new_value_for_age}},
+        )
         if not result.matched_count:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
-                                detail=f'Could not update age.')
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail=f"Could not update age."
+            )
         if result.matched_count == 1:
-            return user_schemas.UpdateAgeSchemaOut(success='Your age has been updated')
+            return user_schemas.UpdateAgeSchemaOut(success="Your age has been updated")
 
     async def delete_user(self) -> user_schemas.RemoveUserSchemaOut:
         """
@@ -202,25 +166,38 @@ class UserRepository(UserInterface):
                 - 400: If no user exists with the given ID.
                 - 400: If the delete operation fails.
         """
-        result = await db.users.delete_one(filter={'_id': ObjectId(self.user_id)})
+        result = await db.users.delete_one(filter={"_id": ObjectId(self.user_id)})
         if not result.deleted_count:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
-                                detail=f'No user with the id {self.user_id} found.')
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"No user with the id {self.user_id} found.",
+            )
         if result.deleted_count == 1:
-            return user_schemas.RemoveUserSchemaOut(success='Your account has been deleted.')
+            return user_schemas.RemoveUserSchemaOut(
+                success="Your account has been deleted."
+            )
 
     async def filter_users_interface(self) -> list[user_schemas.UserSchemaOut]:
-
         try:
-            # cursor = db.users.find({})
-            # cursor = db.users.find({'$and': [
-            #     {'username': 'ion'},
-            #     {'age': {'$gte': 35}}
+            # get all users
+            cursor = db.users.find({})
 
-            # ]})
-            cursor = db.users.find({
-                "username": {"$regex": "ion", "$options": "i"}
-            })
+            # fitler users by age
+            # cursor = db.users.find({
+            #     {'age': {'$gte': 35}}})
+
+            # exact age match
+            # cursor = db.users.find({'age': {'$eq': 56}})
+
+            # filter users by username insensitive
+            # cursor = db.users.find(
+            # {"username": {"$regex": "ion", "$options": "i"}})
+
+            # filter users by age and scopes
+            # cursor = db.users.find({
+            #     "age": {"$gte": 27},
+            #     "scopes": {"$regex": "admin", "$options": "i"}
+            # })
 
             users = []
             async for user in cursor:
@@ -231,6 +208,7 @@ class UserRepository(UserInterface):
                         username=user["username"],
                         email=user["email"],
                         age=user["age"],
+                        scopes=user["scopes"],
                     )
                 )
             return users
@@ -240,3 +218,40 @@ class UserRepository(UserInterface):
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Failed to create user: {str(e)}",
             )
+
+    async def perform_transaction_interface(self) -> user_schemas.TransactionOut:
+        """
+        Perform a multi-document transaction in MongoDB.
+
+        This method updates multiple documents across different collections
+        (`users` and `addresses`) within a single atomic transaction.
+        If any operation fails, all changes are rolled back to maintain consistency.
+
+        The transaction operations performed:
+            - Update the `age` field of a specific user in the `users` collection.
+            - Update the `country` field of a specific address in the `addresses` collection.
+
+        Returns:
+            TransactionOut: A Pydantic model indicating the success of the transaction
+                            with a message, e.g., `success='data updated'`.
+
+        Notes:
+            - Uses `async with client.start_session()` to start MongoDB sessions.
+            - `with_transaction` ensures that either all updates succeed or none.
+            - ObjectIds are hardcoded in this example; replace with dynamic IDs as needed.
+        """
+        async def update_documents(session):
+            await db.users.update_one(
+                {"_id": ObjectId("69766f3bd69e6860a7dd6958")},
+                {'$set': {"age": 22}},
+                session=session,
+            )
+            await db.addresses.update_one(
+                {"_id": ObjectId("69766faad69e6860a7dd695a")},
+                {'$set': {"country": "USA"}},
+                session=session,
+            )
+
+        async with client.start_session() as session:
+            session.with_transaction(callback=update_documents)
+        return user_schemas.TransactionOut(success='data updated')

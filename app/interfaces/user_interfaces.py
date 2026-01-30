@@ -24,5 +24,13 @@ class UserInterface(ABC):
         pass
 
     @abstractmethod
-    def filter_users_interface(slef):
+    def filter_users_interface(self):
+        pass
+
+    @abstractmethod
+    def perform_transaction_interface(self):
+        pass
+
+    @abstractmethod
+    def sum_of_age(self):
         pass

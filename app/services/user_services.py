@@ -23,5 +23,8 @@ class UserService:
     async def fitler_users(self):
         return await self.repository.filter_users_interface()
 
-    async def get_user_with_addresses_service(self):
-        return await self.repository.get_user_with_addresses()
+    async def perform_transaction(self):
+        return await self.repository.perform_transaction_interface()
+
+    async def sum_of_all_ages(self):
+        return await self.repository.sum_of_age()

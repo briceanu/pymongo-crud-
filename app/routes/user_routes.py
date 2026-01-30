@@ -132,7 +132,7 @@ async def get_single_user(
     response_model=user_schemas.UpdateAgeSchemaOut,
     status_code=status.HTTP_200_OK,
 )
-async def get_single_user(
+async def update_user_age(
     new_value_for_age: Annotated[int, Body(ge=18, le=70)],
     user_id: Annotated[str, Query()],
 ) -> user_schemas.UpdateAgeSchemaOut:
@@ -237,6 +237,40 @@ async def filter_users() -> list[user_schemas.UserSchemaOut]:
         service = UserService(repo)
         return await service.fitler_users()
 
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"{str(e)}"
+        )
+
+
+@router.post(
+    "/perform-transaction",
+    response_model=user_schemas.TransactionOut,
+    status_code=status.HTTP_200_OK,
+)
+async def perform_transaction(
+) -> user_schemas.TransactionOut:
+    """
+    Perform a user transaction.
+
+    This endpoint triggers a transaction operation via the `UserService`.
+    It uses the `UserRepository` to access user data and returns the result
+    of the transaction.
+
+    Returns:
+        TransactionOut: A Pydantic model containing the details of the transaction,
+                        such as transaction ID, status, amount, and timestamp.
+
+    Raises:
+        HTTPException: If an internal error occurs during the transaction,
+                       a 500 Internal Server Error is returned with the exception message.
+    """
+    try:
+        repo = UserRepository()
+        service = UserService(repo)
+        return await service.perform_transaction()
     except HTTPException:
         raise
     except Exception as e:
